@@ -43,6 +43,7 @@ negative_adjectives = 648
 bootstrap_iterations = 5000
 bootstrap_seed = 1910
 confidence_level = 0.95
+comparison_sampler_seeds = [6742, 6743]
 
 [change_points]
 annual_breakpoints = 3

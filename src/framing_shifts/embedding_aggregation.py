@@ -71,6 +71,7 @@ def aggregate_similarity_scores(
     iterations: int = 5000,
     confidence_level: float = 0.95,
     seed: int = 1910,
+    comparison_inputs: dict[int, Path] | None = None,
 ) -> dict[str, Path]:
     csv_paths = sorted(input_dir.glob("*.csv"), key=extract_year)
     if not csv_paths:
@@ -80,6 +81,7 @@ def aggregate_similarity_scores(
     expected_inventory: pd.DataFrame | None = None
     demonym_columns: list[str] | None = None
     margin_rows: dict[str, list[dict[str, float | int]]] = {}
+    similarity_rows: dict[str, list[dict[str, float | int]]] = {}
 
     for csv_path in csv_paths:
         year = extract_year(csv_path)
@@ -139,35 +141,78 @@ def aggregate_similarity_scores(
             )
 
         if "Neutral" in sentiment_frames:
+            adjusted = {column: {"Year": year} for column in demonym_columns}
             for sentiment in ("Positive", "Negative"):
-                if sentiment not in sentiment_frames:
-                    continue
-                for column in demonym_columns:
-                    bootstrap_difference_ci(
+                series = f"{sentiment} - Neutral"
+                for column, row in adjusted.items():
+                    mean, lower, upper = bootstrap_difference_ci(
                         sentiment_frames[sentiment][column],
                         sentiment_frames["Neutral"][column],
                         rng,
                         iterations,
                         confidence_level,
                     )
+                    row[series] = mean
+                    row[f"{series} CI Lower"] = lower
+                    row[f"{series} CI Upper"] = upper
+            for column, row in adjusted.items():
+                similarity_rows.setdefault(column, []).append(row)
+
+    years = [extract_year(path) for path in csv_paths]
+    comparison_means: dict[int, pd.DataFrame] = {}
+    for sampler_seed, directory in sorted((comparison_inputs or {}).items()):
+        paths = sorted(directory.glob("*.csv"), key=extract_year)
+        if [extract_year(path) for path in paths] != years:
+            raise ValueError(f"Year coverage differs for seed {sampler_seed}")
+        yearly_means = []
+        for year, path in zip(years, paths):
+            frame = pd.read_csv(path)
+            if not frame[["Word", "Sentiment"]].equals(expected_inventory):
+                raise ValueError(f"Adjective inventory differs in {path.name}")
+            means = frame.groupby("Sentiment")[demonym_columns].mean()
+            yearly_means.append(means.assign(Year=year))
+        comparison_means[sampler_seed] = pd.concat(yearly_means).set_index(
+            "Year", append=True
+        )
 
     output_dir.mkdir(parents=True, exist_ok=True)
     outputs: dict[str, Path] = {}
     for column, rows in margin_rows.items():
         label = column.removesuffix(" Similarity").casefold()
+        margins = pd.DataFrame(rows).set_index("Year").sort_index()
+        similarities = pd.DataFrame(similarity_rows.get(column, []))
+        if not similarities.empty:
+            similarities = similarities.set_index("Year").sort_index()
+        for sampler_seed, means in comparison_means.items():
+            series = means[column].unstack("Sentiment")
+            margins[f"Positivity Margin Seed {sampler_seed}"] = (
+                series["Positive"] - series["Negative"]
+            )
+            if not similarities.empty:
+                for sentiment in ("Positive", "Negative"):
+                    similarities[f"{sentiment} - Neutral Seed {sampler_seed}"] = (
+                        series[sentiment] - series["Neutral"]
+                    )
         path = output_dir / f"{label}_positivity_margin.csv"
-        pd.DataFrame(rows).sort_values("Year").to_csv(path, index=False)
+        margins.to_csv(path)
         outputs[label] = path
+        if not similarities.empty:
+            similarities.to_csv(output_dir / f"{label}_mean_similarity.csv")
     return outputs
 
 
 def aggregate_all(repo_root: Path = REPO_ROOT) -> dict[str, Path]:
     config = load_config(repo_root / "config" / "paper.toml")["embeddings"]
+    intermediate = repo_root / "data" / "intermediate"
     return aggregate_similarity_scores(
-        repo_root / "data" / "intermediate" / "bert_similarity_scores",
+        intermediate / "bert_similarity_scores",
         repo_root / "data" / "processed" / "positivity_margins",
         iterations=int(config["bootstrap_iterations"]),
         confidence_level=float(config["confidence_level"]),
         seed=int(config["bootstrap_seed"]),
+        comparison_inputs={
+            seed: intermediate / "bert_similarity_comparisons" / str(seed)
+            for seed in config.get("comparison_sampler_seeds", [])
+        },
     )
 

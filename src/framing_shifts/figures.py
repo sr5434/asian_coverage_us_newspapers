@@ -1,4 +1,4 @@
-"""Render the ten numbered paper figures from tidy processed CSV files."""
+"""Render the paper figures and companion similarity charts from processed CSVs."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 
-from .paths import REPO_ROOT
+from .paths import REPO_ROOT, load_config
 
 
 cache_root = Path(tempfile.gettempdir()) / "framing-shifts-plot-cache"
@@ -29,7 +29,7 @@ sns.set_theme()
 def save_chart(output_dir: Path, filename: str) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
     path = output_dir / filename
-    plt.savefig(path)
+    plt.savefig(path, dpi=300)
     plt.close()
     return path
 
@@ -94,6 +94,59 @@ def plot_annual_coverage(data_path: Path, output_dir: Path) -> Path:
     return save_chart(output_dir, "chart.png")
 
 
+def plot_other_models(
+    data: pd.DataFrame,
+    column: str,
+    color: tuple[float, float, float],
+    *,
+    label_seeds: bool = True,
+) -> None:
+    prefix = f"{column} Seed "
+    for seed_column in data.columns:
+        if seed_column.startswith(prefix):
+            seed = seed_column.removeprefix(prefix)
+            sns.lineplot(
+                data=data,
+                x="Year",
+                y=seed_column,
+                color=color,
+                linestyle="--",
+                alpha=0.65,
+                label=f"Seed {seed}" if label_seeds else "_nolegend_",
+            )
+
+
+def plot_similarity_chart(
+    data_path: Path,
+    output_dir: Path,
+    output_filename: str,
+    title_label: str,
+) -> Path:
+    data = pd.read_csv(data_path)
+    plt.figure(figsize=(10, 6))
+    plt.ylabel("Mean Cosine Similarity")
+
+    series = [
+        ("Positive - Neutral", "Similarity to Positive Adjectives"),
+        ("Negative - Neutral", "Similarity to Negative Adjectives"),
+    ]
+    colors = sns.color_palette(n_colors=len(series))
+    for color, (column, label) in zip(colors, series):
+        sns.lineplot(data=data, x="Year", y=column, label=label, color=color)
+        plot_other_models(data, column, color, label_seeds=False)
+        plt.fill_between(
+            data["Year"],
+            data[f"{column} CI Lower"],
+            data[f"{column} CI Upper"],
+            color=color,
+            alpha=0.18,
+            linewidth=0,
+        )
+
+    plt.title(f'"{title_label}" similarity to sentiment adjectives')
+    return save_chart(output_dir, output_filename)
+
+
 def plot_positivity_margin(
     data_path: Path,
     output_dir: Path,
@@ -110,6 +163,7 @@ def plot_positivity_margin(
         label="Positive - Negative Similarity",
         color=color,
     )
+    plot_other_models(data, "Positivity Margin", color)
     plt.fill_between(
         data["Year"],
         data["Positivity Margin CI Lower"],
@@ -121,6 +175,7 @@ def plot_positivity_margin(
     plt.axhline(0, color="black", linewidth=1, linestyle="--", alpha=0.6)
     plt.ylabel("Positivity Margin")
     plt.title(f'"{title_label}" positivity margin')
+    plt.legend(loc="upper right")
     return save_chart(output_dir, output_filename)
 
 
@@ -162,3 +217,18 @@ def make_all_figures(repo_root: Path = REPO_ROOT) -> dict[int, Path]:
         ),
     }
     return figures
+
+
+def make_similarity_figures(repo_root: Path = REPO_ROOT) -> dict[str, Path]:
+    config = load_config(repo_root / "config" / "paper.toml")["embeddings"]
+    similarities = repo_root / "data" / "processed" / "positivity_margins"
+    output = repo_root / "results" / "generated" / "figures"
+    return {
+        term: plot_similarity_chart(
+            similarities / f"{term}_mean_similarity.csv",
+            output,
+            f"{term.capitalize()} Legacy.png",
+            term.capitalize(),
+        )
+        for term in config["group_terms"]
+    }

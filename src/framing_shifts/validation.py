@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
-from .paths import REPO_ROOT
+from .paths import REPO_ROOT, load_config
 
 
 PAPER_FIGURES = (
@@ -187,18 +187,22 @@ def validate_positivity_margins(root: Path) -> str:
             / "positivity_margins"
             / f"{term}_positivity_margin.csv"
         )
-        for column in generated.columns[1:]:
+        for column in reference.columns[1:]:
             maximum_difference = max(
                 maximum_difference,
                 float(np.max(np.abs(generated[column] - reference[column]))),
             )
-        assert_frames_equal(generated, reference, sort_by=["Year"], tolerance=1e-14)
+        assert_frames_equal(
+            generated[reference.columns], reference, sort_by=["Year"], tolerance=1e-14
+        )
     return f"All 95 yearly means/intervals match; max absolute difference={maximum_difference:.3g}"
 
 
 def validate_figures(root: Path) -> str:
+    terms = load_config(root / "config" / "paper.toml")["embeddings"]["group_terms"]
+    similarity_figures = tuple(f"{term.capitalize()} Legacy.png" for term in terms)
     mismatches = []
-    for filename in PAPER_FIGURES:
+    for filename in PAPER_FIGURES + similarity_figures:
         generated_path = root / "results" / "generated" / "figures" / filename
         reference_path = root / "results" / "reference" / "figures" / filename
         generated = np.asarray(Image.open(generated_path).convert("RGBA"))
@@ -207,7 +211,10 @@ def validate_figures(root: Path) -> str:
             mismatches.append(filename)
     if mismatches:
         raise AssertionError(f"Pixel differences in: {mismatches}")
-    return "10/10 numbered paper figures are pixel-exact against the frozen references"
+    return (
+        f"{len(PAPER_FIGURES)} numbered figures and {len(similarity_figures)} similarity "
+        "charts are pixel-exact against the frozen references"
+    )
 
 
 def validate_change_point_outputs(root: Path) -> str:
@@ -308,7 +315,7 @@ def validate_all(repo_root: Path = REPO_ROOT) -> list[CheckResult]:
         ("Adjective counts and inventory", validate_adjective_counts_and_inventory),
         ("BERT similarity intermediate quality", validate_similarity_inputs),
         ("Positivity-margin calculations", validate_positivity_margins),
-        ("Numbered figures", validate_figures),
+        ("Paper figures and similarity charts", validate_figures),
         ("Change points and stability", validate_change_point_outputs),
         ("Direct displayed-value spot checks", validate_direct_paper_claims),
     ]

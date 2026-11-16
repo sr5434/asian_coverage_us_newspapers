@@ -1,6 +1,6 @@
 # Anonymous reproduction package
 
-This repository accompanies **"On the Changes of East Asian Coverage in Historical American Print Media"** and can be used to reproduce the paper's results. It has been refactored and cleaned up quite a bit from the original codebase, but the results are identical.
+This repository accompanies **"On the Changes of East Asian Coverage in Historical American Print Media"** and can be used to reproduce the paper's results.
 
 ## Quick start: figures and downstream tables
 
@@ -15,6 +15,8 @@ python3 scripts/validate.py
 ```
 
 Running from scratch on an M2 Mac Mini's CPU took 30ish seconds. Generated files are written under `data/processed/` and `results/generated/` and frozen comparison targets remain under `data/reference/` and `results/reference/`.
+
+The plotting workflow exports the ten numbered figures and five companion sentiment similarity charts at 300 dpi. The solid sentiment lines and bootstrap intervals use sampler seed 6741. Dashed lines show the runs with sampler seeds 6742 and 6743, computed from the included BERT similarity scores in `data/intermediate/bert_similarity_comparisons/`.
 
 ## Offline similarity recalculation
 
