@@ -1,4 +1,4 @@
-# Anonymous reproduction package
+# On the Changes of East Asian Coverage in Historical American Print Media
 
 This repository accompanies **"On the Changes of East Asian Coverage in Historical American Print Media"** and can be used to reproduce the paper's results.
 
