@@ -1,6 +1,6 @@
 # On the Changes of East Asian Coverage in Historical American Print Media
 
-This repository accompanies **"On the Changes of East Asian Coverage in Historical American Print Media"** and can be used to reproduce the paper's results.
+This repository accompanies [**"On the Changes of East Asian Coverage in Historical American Print Media"**](https://doi.org/10.63744/I9sQys5rG5dH) by Samir Rangwalla and Shijia Liu and can be used to reproduce the paper's results.
 
 ## Quick start: figures and downstream tables
 
@@ -55,3 +55,19 @@ Configuration and all recorded seeds live in [config/paper.toml](config/paper.to
 | `data/lexicons/` | Lexicons used in the paper, including lists of common Chinese and Japanese surnames and data on the sentiment associated with adjectives  |
 | `models/` | Fine-tuned BERT-Tiny checkpoints for all 19 years |
 | `results/reference/` | Frozen figures and change-point/stability artifacts |
+
+## Citation
+Please use the following bibtex to cite our work:
+```
+@incollection{10.63744@I9sQys5rG5dH,
+  title = {Changes in the Coverage of East Asians in Historical American Print
+Media},
+  author = {Samir Rangwalla and Shijia Liu},
+  year = {2027},
+  booktitle = {Computational Humanities Research 2027},
+  publisher = {Anthology of Computers and the Humanities},
+  pages = {1663--1682},
+  editor = {Evelyn Gius and Giovanni Colavizza and Kaspar Beelen},
+  doi = {10.63744/I9sQys5rG5dH}
+}
+```
